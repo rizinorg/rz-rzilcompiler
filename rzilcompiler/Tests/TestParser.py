@@ -8,7 +8,13 @@ import unittest
 from lark import Lark
 
 from rzilcompiler.ArchEnum import ArchEnum
-from rzilcompiler.Parser import Parser, ParserException
+from rzilcompiler.Parser import (
+    InsnParsingBundle,
+    Parser,
+    ParserException,
+    get_parser,
+    parse_single,
+)
 from rzilcompiler.Configuration import Conf, InputFile
 from rzilcompiler.Preprocessor.Hexagon.PreprocessorHexagon import PreprocessorHexagon
 
@@ -53,6 +59,26 @@ class TestParser(unittest.TestCase):
 
         exc = Parser.parse(shortcodes)
         self.assertTrue(isinstance(exc["faulty_input"].exception, ParserException))
+
+    def test_parser_reuse_after_error(self):
+        with open(Conf.get_path(InputFile.GRAMMAR, ArchEnum.HEXAGON)) as f:
+            grammar = f.read()
+
+        get_parser.cache_clear()
+        self.addCleanup(get_parser.cache_clear)
+        valid = InsnParsingBundle(grammar, "valid", ["{ int32_t a = 1; }"])
+        invalid = InsnParsingBundle(grammar, "invalid", ["{"])
+
+        first = parse_single(valid)["valid"]
+        failed = parse_single(invalid)["invalid"]
+        last = parse_single(valid)["valid"]
+
+        self.assertIsNone(first.exception)
+        self.assertIsInstance(failed.exception, ParserException)
+        self.assertIsNone(last.exception)
+        self.assertEqual(first.asts, last.asts)
+        self.assertEqual(get_parser.cache_info().misses, 1)
+        self.assertEqual(get_parser.cache_info().hits, 2)
 
 
 if __name__ == "__main__":
