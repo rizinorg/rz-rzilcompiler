@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2022 Rot127 <rot127@posteo.com>
 # SPDX-License-Identifier: LGPL-3.0-only
 
+from functools import lru_cache
 from multiprocessing import Pool
 
 from lark import Lark, Tree
@@ -41,11 +42,17 @@ class ParsedInsn:
         self.exception = exception
 
 
+@lru_cache(maxsize=1)
+def get_parser(grammar: str) -> Lark:
+    # Each worker can reuse its parser for instructions with the same grammar.
+    return Lark(grammar, start="fbody", parser="earley")
+
+
 def parse_single(bundle: InsnParsingBundle) -> dict[str:ParsedInsn]:
     name = bundle.name
     behaviors = bundle.behavior
     grammar = bundle.grammar
-    parser = Lark(grammar, start="fbody", parser="earley")
+    parser = get_parser(grammar)
     try:
         asts = list()
         for b in behaviors:
